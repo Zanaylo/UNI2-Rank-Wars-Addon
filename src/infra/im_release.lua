@@ -3,10 +3,11 @@ local ImVersion = require("src.domain.im_version")
 
 local ImRelease = class()
 
-local kReleasesUrl = "https://api.github.com/repos/Zanaylo/UNI2-Improvement-Mod/releases?per_page=20"
+local kLatestUrl = "https://api.github.com/repos/Zanaylo/UNI2-Improvement-Mod/releases/latest"
 local kReleasesPage = "https://github.com/Zanaylo/UNI2-Improvement-Mod/releases/latest"
 local kRefreshMs = 6 * 60 * 60 * 1000
 local kRetryMs = 10 * 60 * 1000
+local kCorePollMs = 1000
 local kSection = "RankWars"
 local kVersionKey = "ImLatestVersion"
 local kPageKey = "ImLatestPage"
@@ -17,6 +18,9 @@ function ImRelease:init(deps)
 	self.time = deps.time
 	self.log = deps.log
 	self.current = deps.current_version
+	self.core_update = deps.core_update
+	self.core = nil
+	self.next_core_poll = 0
 	self.latest = nil
 	self.page = kReleasesPage
 	self.pending = false
@@ -51,7 +55,47 @@ function ImRelease:current_version()
 	return ImVersion.clean(self.current) or tostring(self.current or "?")
 end
 
+function ImRelease:core_state()
+	if not self.core_update then
+		return nil
+	end
+	local state = self.core_update()
+	if type(state) ~= "table" or state.enabled ~= true then
+		return nil
+	end
+	return state
+end
+
+function ImRelease:poll_core()
+	if self.time() < self.next_core_poll then
+		return self.core
+	end
+	self.next_core_poll = self.time() + kCorePollMs
+	self.core = self:core_state()
+	if self.core then
+		self:take_core(self.core)
+	end
+	return self.core
+end
+
+function ImRelease:take_core(state)
+	local version = ImVersion.clean(state.latest)
+	if not version or version == self.latest then
+		return
+	end
+	self.latest = version
+	self.page = type(state.url) == "string" and state.url:sub(1, 8) == "https://" and state.url or kReleasesPage
+	self:save_cache()
+	if self.log then
+		self.log(string.format("IM update check (core): latest %s, running %s", self.latest, self:current_version()))
+	end
+end
+
 function ImRelease:is_pending()
+	local state = self:poll_core()
+	if state then
+		return state.answered ~= true
+	end
 	return self.pending
 end
 
@@ -69,13 +113,13 @@ function ImRelease:info()
 end
 
 function ImRelease:refresh()
-	if self.pending or not self.http or not self.http.request then
+	if self.pending or not self.http or not self.http.request or self:poll_core() then
 		return false
 	end
 	self.pending = true
 	self.http.request({
 		method = "GET",
-		url = kReleasesUrl,
+		url = kLatestUrl,
 		headers = {
 			["Accept"] = "application/vnd.github+json",
 			["User-Agent"] = "UNI2-Rank-Wars-Addon",
@@ -89,11 +133,11 @@ end
 function ImRelease:on_answer(res)
 	self.pending = false
 	local now = self.time()
-	local list = nil
+	local release = nil
 	if res and res.sent and res.status == 200 and self.http.json_decode then
-		list = self.http.json_decode(res.body or "")
+		release = self.http.json_decode(res.body or "")
 	end
-	local best = ImVersion.latest_stable(list)
+	local best = ImVersion.latest_stable(type(release) == "table" and release.tag_name and { release } or release)
 	if not best then
 		self.next_check = now + kRetryMs
 		if self.log then
@@ -113,6 +157,9 @@ function ImRelease:on_answer(res)
 end
 
 function ImRelease:on_frame()
+	if self:poll_core() then
+		return
+	end
 	if not self.pending and self.time() >= self.next_check then
 		self:refresh()
 	end

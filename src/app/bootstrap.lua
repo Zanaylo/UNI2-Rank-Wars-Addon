@@ -128,6 +128,7 @@ function M.build(env)
 		time = env.time,
 		log = env.log,
 		current_version = env.version(),
+		core_update = env.im_update,
 	})
 	local update_notice = UpdateNotice.new({
 		rml = env.rml,

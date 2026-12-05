@@ -16,7 +16,7 @@ local function build(env, current, opts)
 		language = env.api.language,
 		set_clipboard = env.api.ui.set_clipboard,
 	})
-	local gate = UpdateGate.new({ release = release, notice = notice, time = env.api.time, toast = env.api.toast })
+	local gate = UpdateGate.new({ release = release, notice = notice, time = env.api.time, toast = env.api.toast, log = env.api.log })
 	return release, notice, gate
 end
 
@@ -119,5 +119,47 @@ t.suite("app/update_gate", function()
 		t.assert_eq(ran, 1)
 		t.assert_eq(env.toasts[#env.toasts].kind, "warning")
 		t.assert_contains(env.toasts[#env.toasts].text, "1.0.3")
+	end)
+
+	t.test("a newer action replaces the one waiting for the answer, with a log", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		local release, _, gate = build(env, "1.0.3")
+		release:refresh()
+		local first, second = 0, 0
+
+		-- Act
+		gate:run("create", function() first = first + 1 end)
+		gate:run("accept", function() second = second + 1 end)
+		answer(env, "1.0.3")
+		gate:on_frame()
+
+		-- Assert
+		t.assert_eq(first, 0)
+		t.assert_eq(second, 1)
+		t.assert_contains(env.logs[#env.logs], "create")
+	end)
+
+	t.test("a newer action replaces the one on the open screen, with a log", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		local release, _, gate = build(env, "1.0.2")
+		release:refresh()
+		answer(env, "1.0.3")
+		local first, second = 0, 0
+		gate:run("create", function() first = first + 1 end)
+
+		-- Act
+		gate:run("accept", function() second = second + 1 end)
+		env:rml_fire(1, "#rw-upd-continue")
+
+		-- Assert
+		t.assert_eq(first, 0)
+		t.assert_eq(second, 1)
+		local replaced = false
+		for _, line in ipairs(env.logs) do
+			replaced = replaced or (line:find("create", 1, true) ~= nil and line:find("replac", 1, true) ~= nil)
+		end
+		t.assert_true(replaced)
 	end)
 end)
