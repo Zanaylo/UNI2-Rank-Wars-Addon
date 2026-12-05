@@ -11,7 +11,8 @@ Add-on oficial do **Rank Wars** para o **UNI2 Improvement Mod** (`UNI2-IM\Addons
 - Placar ao vivo em pips direto no HUD da batalha (`src/presentation/hud.lua`).
 - Janela in-game no menu F1 (`Mod -> Rank Wars`), toasts de notificação, Steam Rich Presence, Replay Viewer e modo Sandbox de teste.
 - Replays do set em sequência: o **Assistir** do painel baixa todas as lutas do set (`GET /replays/set/{matchId}`) e, ao fim de cada replay, a janela oferece **Watch game N**.
-- WebSocket da API (`wss://<api>/api/im/v1/ws`): aceita/recusa partidas direto na janela, sincroniza o catálogo de ícones de rank (`welcome.ranks`) e exibe o slide animado em RmlUi com pontos ganhos/perdidos e promoção/rebaixamento após cada luta.
+- WebSocket da API (`wss://<api>/api/im/v1/ws`): aceita/recusa partidas direto na janela, sincroniza o catálogo de ícones de rank (`welcome.ranks`) e exibe o slide animado em RmlUi com pontos ganhos/perdidos e promoção/rebaixamento após cada luta. Na primeira conexão de cada jogo, o dono da conta autoriza o acesso na DM do bot do Rank Wars no Discord; o token fica salvo na config do mod (`RankWars.LiveToken_<SteamID>`).
+- Aviso de atualização do IM: ao abrir um link do Rank Wars (criar/entrar/replay), aceitar partida pela janela ou criar partida de teste, o add-on compara a versão do IM com a última release estável do [UNI2 Improvement Mod](https://github.com/Zanaylo/UNI2-Improvement-Mod/releases) e, se houver versão nova, abre uma tela em RmlUi (`ui/update_notice.rml`) pedindo para atualizar pelo `UNI2ModLoader.exe`. Dá para continuar mesmo assim; depois disso o mesmo fluxo não pergunta de novo por 15 minutos. A última versão vista fica em `RankWars.ImLatestVersion` na config do mod. Sem RmlUi, o aviso vira um toast.
 
 O WebSocket e o slide em RmlUi precisam do `uni2.ws` e `uni2.rml` do UNI2-IM (núcleo 1.0.0+). Num núcleo antigo o add-on continua funcionando com fallback.
 

@@ -28,6 +28,11 @@ local kStates = {
 			self:step_silence()
 		end,
 	},
+	pairing = {
+		on_update = function(self)
+			self:step_ready()
+		end,
+	},
 	ready = {
 		on_update = function(self)
 			self:step_ready()
@@ -39,12 +44,19 @@ local function has_steam_id(id)
 	return id ~= nil and id ~= "" and id ~= "0"
 end
 
+local kToastTitle = "Rank Wars"
+
+local function token_key(steam_id)
+	return "LiveToken_" .. tostring(steam_id)
+end
+
 function LiveLink:init(deps)
 	self.ws = deps.ws
 	self.steam = deps.steam
 	self.time = deps.time
 	self.log = deps.log
 	self.config = deps.config
+	self.toast = deps.toast or function() end
 	self.protocol = deps.protocol
 	self.version = deps.version or ""
 	self.listeners = {}
@@ -56,6 +68,7 @@ function LiveLink:init(deps)
 	self.last_heard = 0
 	self.final = false
 	self.welcomed_player = nil
+	self.stop_code = nil
 	self.fsm = StateMachine.new(deps.ws and "idle" or "unsupported", kStates)
 
 	self.message_handlers = {
@@ -64,6 +77,12 @@ function LiveLink:init(deps)
 		end,
 		error = function(msg)
 			self:on_server_error(msg)
+		end,
+		["auth.pending"] = function(msg)
+			self:on_auth_pending(msg)
+		end,
+		["auth.approved"] = function()
+			self:on_auth_approved()
 		end,
 	}
 end
@@ -74,6 +93,23 @@ end
 
 function LiveLink:player()
 	return self.welcomed_player
+end
+
+local kAuthProblems = {
+	PAIRING_DENIED = "denied",
+	PAIRING_EXPIRED = "expired",
+	PAIRING_LIMIT = "limit",
+	UPDATE_REQUIRED = "update",
+}
+
+function LiveLink:auth_view()
+	if self.fsm:is("pairing") then
+		return { state = "pairing" }
+	end
+	if self.fsm:is("stopped") and kAuthProblems[self.stop_code or ""] then
+		return { state = kAuthProblems[self.stop_code] }
+	end
+	return nil
 end
 
 function LiveLink:send(text)
@@ -118,6 +154,7 @@ function LiveLink:restart()
 	end
 	self:drop()
 	self.final = false
+	self.stop_code = nil
 	self.retry:reset()
 	self.fsm:transition("idle", self)
 end
@@ -200,10 +237,38 @@ function LiveLink:step_ready()
 	self.ws.send(self.socket, self.protocol:ping())
 end
 
+function LiveLink:saved_token()
+	if not self.config.get_string then
+		return ""
+	end
+	return self.config.get_string("RankWars", token_key(self.steam_id), "") or ""
+end
+
+function LiveLink:save_token(token)
+	if self.config.set_string then
+		self.config.set_string("RankWars", token_key(self.steam_id), token or "")
+	end
+end
+
 function LiveLink:on_open()
 	self.last_heard = self.time()
-	self.ws.send(self.socket, self.protocol:hello(self.steam_id, self.version))
+	self.ws.send(self.socket, self.protocol:hello(self.steam_id, self.version, self:saved_token()))
 	self.fsm:transition("greeting", self)
+end
+
+function LiveLink:on_auth_pending(msg)
+	if type(msg.token) == "string" and msg.token ~= "" then
+		self:save_token(msg.token)
+	end
+	self.ping_cooldown:mark()
+	self.fsm:transition("pairing", self)
+	self.log("Rank Wars live: waiting for the account owner to approve this game on Discord")
+	self.toast("info", kToastTitle, "Approve this game in the Rank Wars bot DM on Discord")
+end
+
+function LiveLink:on_auth_approved()
+	self.log("Rank Wars live: this game was approved on Discord")
+	self.toast("success", kToastTitle, "Game authorized on Discord")
 end
 
 function LiveLink:on_welcome(msg)
@@ -217,8 +282,17 @@ end
 function LiveLink:on_server_error(msg)
 	local code = tostring(msg.code or "")
 	self.log("Rank Wars live: server error " .. code .. " " .. tostring(msg.message or ""))
+	if code == "PAIRING_DENIED" then
+		self:save_token("")
+		self.toast("warning", kToastTitle, "Access was declined on Discord")
+	elseif code == "PAIRING_EXPIRED" then
+		self.toast("warning", kToastTitle, "Nobody approved this game in time. Reopen the Rank Wars window (F1) to ask again")
+	elseif code == "UPDATE_REQUIRED" then
+		self.toast("warning", kToastTitle, "Update the Rank Wars add-on to connect")
+	end
 	if self.protocol:is_final_error(code) then
 		self.final = true
+		self.stop_code = code
 	end
 end
 

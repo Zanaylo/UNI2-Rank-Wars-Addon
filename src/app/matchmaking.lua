@@ -50,6 +50,7 @@ function Matchmaking:init(deps)
 	self.time = deps.time
 	self.match_alert = deps.match_alert
 	self.take_link = deps.take_link
+	self.update_gate = deps.update_gate
 	self.has_match = deps.has_match
 	self.has_live_match = deps.has_live_match
 	self.queue = nil
@@ -391,7 +392,16 @@ function Matchmaking:accept()
 	if not self.offer then
 		return
 	end
-	self:send(self.protocol:accept(self.offer.match), "accepting")
+	local function send()
+		if self.offer then
+			self:send(self.protocol:accept(self.offer.match), "accepting")
+		end
+	end
+	if self.update_gate then
+		self.update_gate:run("accept", send)
+		return
+	end
+	send()
 end
 
 function Matchmaking:decline()

@@ -10,6 +10,7 @@ local function create_link(env, ws)
 		time = env.api.time,
 		log = env.api.log,
 		config = env.api.config,
+		toast = env.api.toast,
 		protocol = LiveProtocol.new(env.api.http),
 		version = "Rank Wars 1.0.3",
 	})
@@ -218,5 +219,84 @@ t.suite("infra/live_link", function()
 		welcome(env, id)
 		t.assert_true(link:send("LATE"))
 		t.assert_eq(socket.sent[#socket.sent], "LATE")
+	end)
+
+	t.test("hello carries the saved token of this Steam account", function()
+		env.config_store["RankWars.LiveToken_76561198000000001"] = "SAVED"
+		link:on_frame()
+		local socket, id = env:last_socket()
+
+		env:ws_emit(id, { type = "open" })
+
+		t.assert_contains(socket.sent[1], '"token":"SAVED"')
+	end)
+
+	t.test("a game without a token waits for the approval and keeps the new token", function()
+		link:on_frame()
+		local socket, id = env:last_socket()
+		env:ws_emit(id, { type = "open" })
+		t.assert_contains(socket.sent[1], '"token":""')
+
+		env:ws_message(id, "PENDING", { type = "auth.pending", token = "NEW", expiresAt = "x" })
+
+		t.assert_eq(link:state(), "pairing")
+		t.assert_eq(env.config_store["RankWars.LiveToken_76561198000000001"], "NEW")
+		t.assert_eq(link:auth_view().state, "pairing")
+		t.assert_eq(#env.toasts, 1)
+	end)
+
+	t.test("keeps pinging while it waits for the approval, then welcome makes it ready", function()
+		link:on_frame()
+		local socket, id = env:last_socket()
+		env:ws_emit(id, { type = "open" })
+		env:ws_message(id, "PENDING", { type = "auth.pending", token = "NEW" })
+
+		env.now_ms = env.now_ms + 25000
+		link:on_frame()
+		t.assert_eq(socket.sent[#socket.sent], '{"type":"ping"}')
+		t.assert_eq(link:state(), "pairing")
+
+		env:ws_message(id, "OK", { type = "auth.approved" })
+		welcome(env, id)
+
+		t.assert_eq(link:state(), "ready")
+		t.assert_nil(link:auth_view())
+	end)
+
+	t.test("a declined game forgets its token and stops until asked again", function()
+		env.config_store["RankWars.LiveToken_76561198000000001"] = "OLD"
+		link:on_frame()
+		local _, id = env:last_socket()
+		env:ws_emit(id, { type = "open" })
+
+		env:ws_message(id, "DENIED", { type = "error", code = "PAIRING_DENIED", message = "no" })
+		env:ws_emit(id, { type = "closed", code = 4403, reason = "pairing denied" })
+
+		t.assert_eq(link:state(), "stopped")
+		t.assert_eq(env.config_store["RankWars.LiveToken_76561198000000001"], "")
+		t.assert_eq(link:auth_view().state, "denied")
+
+		env.now_ms = env.now_ms + 60000
+		link:on_frame()
+		t.assert_eq(env.ws_next_id, id + 1)
+
+		link:restart()
+		link:on_frame()
+		t.assert_eq(env.ws_next_id, id + 2)
+		t.assert_nil(link:auth_view())
+	end)
+
+	t.test("an expired request stops without asking again on its own", function()
+		link:on_frame()
+		local _, id = env:last_socket()
+		env:ws_emit(id, { type = "open" })
+		env:ws_message(id, "PENDING", { type = "auth.pending", token = "NEW" })
+
+		env:ws_message(id, "EXP", { type = "error", code = "PAIRING_EXPIRED", message = "late" })
+		env:ws_emit(id, { type = "closed", code = 4410, reason = "pairing expired" })
+
+		t.assert_eq(link:state(), "stopped")
+		t.assert_eq(link:auth_view().state, "expired")
+		t.assert_eq(env.config_store["RankWars.LiveToken_76561198000000001"], "NEW")
 	end)
 end)

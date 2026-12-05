@@ -1,0 +1,44 @@
+<rml>
+<head>
+	<title>Rank Wars - atualizar o IM</title>
+	<link type="text/rcss" href="update_notice.rcss"/>
+</head>
+<body id="rw-update-notice">
+	<div id="rw-upd" class="rw-upd">
+		<div class="rw-upd-card">
+			<div class="rw-upd-bar"/>
+
+			<div class="rw-upd-head">
+				<img class="rw-upd-logo" src="logo.png"/>
+				<div class="rw-upd-brand">
+					<div class="rw-upd-wordmark">RANK <span class="rw-upd-green">WARS</span></div>
+					<div id="rw-upd-kicker" class="rw-upd-kicker">UPDATE AVAILABLE</div>
+				</div>
+			</div>
+
+			<div id="rw-upd-title" class="rw-upd-title">Update the Improvement Mod</div>
+
+			<div class="rw-upd-versions">
+				<div class="rw-upd-ver rw-upd-old">
+					<div id="rw-upd-current-label" class="rw-upd-ver-label">YOUR IM</div>
+					<div id="rw-upd-current" class="rw-upd-ver-num">v1.0.0</div>
+				</div>
+				<div class="rw-upd-arrow">&gt;</div>
+				<div class="rw-upd-ver rw-upd-new">
+					<div id="rw-upd-latest-label" class="rw-upd-ver-label">NEW VERSION</div>
+					<div id="rw-upd-latest" class="rw-upd-ver-num">v1.0.1</div>
+				</div>
+			</div>
+
+			<div id="rw-upd-body" class="rw-upd-body"></div>
+			<div id="rw-upd-steps" class="rw-upd-steps"></div>
+
+			<div class="rw-upd-actions">
+				<div id="rw-upd-continue" class="rw-btn rw-btn-link">Continue anyway</div>
+				<div id="rw-upd-copy" class="rw-btn rw-btn-ghost">Copy link</div>
+				<div id="rw-upd-close" class="rw-btn rw-btn-primary">Got it</div>
+			</div>
+		</div>
+	</div>
+</body>
+</rml>

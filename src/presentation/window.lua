@@ -66,6 +66,7 @@ function Window:init(session, hud, deps)
 	self.sound_settings = deps.sound_settings
 	self.sound_picker = deps.sound_picker
 	self.rank_slide = deps.rank_slide
+	self.live_link = deps.live_link
 	self.ui = deps.ui
 	self.image = deps.image
 	self.fs = deps.fs
@@ -699,7 +700,34 @@ function Window:draw_offer()
 	return true
 end
 
+local kAuthText = {
+	pairing = "Approve this game on Discord: the Rank Wars bot sent you a DM. Until then this game gets no matches",
+	denied = "Access for this game was declined on Discord",
+	expired = "Nobody approved this game on Discord in time",
+	limit = "Too many open access requests. Answer the ones in your Discord DMs or wait 10 minutes",
+	update = "Update the Rank Wars add-on to connect",
+}
+
+function Window:draw_live_auth()
+	local auth = self.live_link and self.live_link.auth_view and self.live_link:auth_view() or nil
+	if not auth then
+		return
+	end
+
+	local ui = self.ui
+	local waiting = auth.state == "pairing"
+	ui.dummy(0.0, ui.scaled(6.0))
+	if ui.begin_child_card("##rw_auth", waiting and kCard or kProblem, waiting and kAccent or kProblemEdge, 8.0) then
+		ui.text_wrapped(kAuthText[auth.state] .. (waiting and self:dots() or ""))
+		if not waiting and auth.state ~= "update" and ui.button("Ask again", ui.scaled(150.0), 0.0) then
+			self.live_link:restart()
+		end
+	end
+	ui.end_child_card()
+end
+
 function Window:draw_match_page(view)
+	self:draw_live_auth()
 	local has_offer = self:draw_offer()
 	local in_queue = not has_offer and self:draw_queue()
 	self:draw_scoreboard(view)

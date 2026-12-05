@@ -19,11 +19,17 @@ local kRankLabels = {
 local kFinalErrors = {
 	NOT_LINKED = true,
 	REPLACED = true,
+	UPDATE_REQUIRED = true,
+	PAIRING_DENIED = true,
+	PAIRING_EXPIRED = true,
+	PAIRING_LIMIT = true,
 }
 
 local kFinalCloseCodes = {
+	[4403] = true,
 	[4404] = true,
 	[4409] = true,
+	[4410] = true,
 }
 
 local function as_table(value)
@@ -71,11 +77,12 @@ function LiveProtocol:init(json)
 	self.json = json
 end
 
-function LiveProtocol:hello(steam_id, version)
+function LiveProtocol:hello(steam_id, version, token)
 	return self.json.json_encode({
 		type = "hello",
 		steamId = tostring(steam_id),
 		version = version,
+		token = token or "",
 	})
 end
 

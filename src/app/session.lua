@@ -157,6 +157,7 @@ function Session:init(deps)
 	self.live_link = deps.live_link
 	self.live_protocol = deps.live_protocol
 	self.rank_slide = deps.rank_slide
+	self.update_gate = deps.update_gate
 	self.completed_set = nil
 	self.game_points = nil
 	self.last_local_side = nil
@@ -389,14 +390,19 @@ function Session:start_match(link)
 	self.log("match " .. link.match .. " as " .. self.launch_link.action_name(link.action))
 end
 
-function Session:take_link(link, err)
-	if link and link.action == "replay" then
+function Session:open_link(link)
+	if link.action == "replay" then
 		self.replay_viewer:start(link, self:is_live())
 		return
 	end
+	self:start_match(link)
+end
 
+function Session:take_link(link, err)
 	if link then
-		self:start_match(link)
+		self:guarded(link.action, function()
+			self:open_link(link)
+		end)
 		return
 	end
 
@@ -883,11 +889,26 @@ function Session:handle_sandbox_response(answer)
 	self:start_match(link)
 end
 
+function Session:guarded(label, fn)
+	if self.update_gate then
+		self.update_gate:run(label, fn)
+		return
+	end
+	fn()
+end
+
 function Session:start_test(api_url, password, first_to)
 	if not self:can_start_test() then
 		return
 	end
+	self:guarded("test match", function()
+		if self:can_start_test() then
+			self:create_test(api_url, password, first_to)
+		end
+	end)
+end
 
+function Session:create_test(api_url, password, first_to)
 	if not self.sandbox or self.sandbox_api ~= api_url then
 		self.sandbox_api = api_url
 		self.sandbox = self.client_factory(api_url, "", "0")

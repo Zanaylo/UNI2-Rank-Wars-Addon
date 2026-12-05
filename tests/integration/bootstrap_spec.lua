@@ -1,6 +1,13 @@
 local t = require("tests.support.runner")
 local FakeEnv = require("tests.support.fake_env")
 
+local function answer_im_check(env, version)
+	local req = env:respond_next_http(200, env:set_json("IM_RELEASES_" .. version, {
+		{ tag_name = "v" .. version, draft = false, prerelease = false, html_url = "https://github.com/Zanaylo/UNI2-Improvement-Mod/releases/tag/v" .. version },
+	}))
+	t.assert_contains(req.url, "api.github.com/repos/Zanaylo/UNI2-Improvement-Mod/releases")
+end
+
 t.suite("integration/bootstrap", function()
 	local previous_uni2
 	local env
@@ -19,6 +26,7 @@ t.suite("integration/bootstrap", function()
 
 	t.test("main.lua wires window and events and runs a full host match flow", function()
 		dofile("main.lua")
+		answer_im_check(env, "0.8.1")
 
 		t.assert_not_nil(env.windows["rank_wars"])
 		t.assert_eq(env.windows["rank_wars"].opts.max_width, 560)
@@ -96,6 +104,7 @@ t.suite("integration/bootstrap", function()
 
 	t.test("the frame event keeps the Rank Wars WebSocket on the link's API", function()
 		dofile("main.lua")
+		answer_im_check(env, "0.8.1")
 
 		env.events["frame"][1]()
 
@@ -133,6 +142,7 @@ t.suite("integration/bootstrap", function()
 
 		local ok, err = pcall(function()
 			dofile(bundle_path)
+			answer_im_check(env, "0.8.1")
 			t.assert_not_nil(env.windows["rank_wars"])
 			t.assert_eq(#env.events["frame"], 1)
 			env.windows["rank_wars"].draw()
